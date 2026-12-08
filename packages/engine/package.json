@@ -27,6 +27,8 @@
     "./eval-patch": "./src/eval-patch.ts",
     "./library/all": "./src/library/all.ts",
     "./pattern/ast": "./src/pattern/ast.ts",
+    "./pattern/combinators": "./src/pattern/combinators.ts",
+    "./pattern/with-record": "./src/pattern/with-record.ts",
     "./pattern/notation/parse": "./src/pattern/notation/parse.ts",
     "./pattern/notation/template": "./src/pattern/notation/template.ts",
     "./pattern/pat-class": "./src/pattern/pat-class.ts",

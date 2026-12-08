@@ -1,0 +1,63 @@
+# @auxlang/cli — headless rendering
+
+`aux-render` runs a patch offline (the interpreter engine, the reference)
+and writes a WAV. Identical inputs give byte-identical output.
+
+```
+pnpm --filter @auxlang/cli build
+
+# generic: render any patch
+aux-render mypatch.js --seconds 12 --seed 3 -o mypatch.wav
+
+# orpheus stem jobs (see below)
+aux-render job.json out.wav --patch-dir ./patches
+```
+
+## Orpheus mode
+
+[orpheus](https://github.com/liquidzulu) *(or any host sequencer)* can
+drive auxlang as a synthesis backend: the host composes note events and
+hands over a **stem job** (`format: "orpheus-aux-stem"`), this CLI
+renders it through a named patch. The patch is plain auxlang with three
+extra bindings in scope:
+
+| binding | what it is |
+|---|---|
+| `job` | the parsed job: `bpm`, `duration_seconds`, `is_drums`, raw `notes`, ... |
+| `notes` | the note list as a pattern: polyphonic lanes, micro-timing preserved exactly (rational `timecat`, not mini-notation), velocities as a `vel` record field |
+| `notesWhere(fn)` | a sub-pattern of the notes passing `fn` — e.g. split GM drum keys: `notesWhere(n => n.pitch === 36)` for the kick lane |
+
+A melodic stem patch:
+
+```js
+tempo(job.bpm)
+const s = seq(notes)
+s.saw()
+  .lpf(90, 0.25)
+  .mul(s.gate.adsr(0.004, 0.08, 0.6, 0.15))
+  .mul(s.vel)
+  .gain(0.5)
+  .out()
+```
+
+A drum stem patch (job pitches are GM percussion keys):
+
+```js
+tempo(job.bpm)
+const kicks = seq(notesWhere(n => n.pitch === 36))
+kick().mul(kicks.trig.ar(0.001, 0.2)).gain(0.8).out()
+const hats = seq(notesWhere(n => [42, 46].includes(n.pitch)))
+hihat().mul(hats.trig.ar(0.001, 0.05)).mul(hats.vel).gain(0.4).out()
+```
+
+Timing: job note `start`/`dur` are in beats at `job.bpm`; one pattern
+cycle is one 4/4 bar, and the encoder lays the whole piece out across
+`ceil(beats/4)` cycles — swing and humanization arrive pre-baked in the
+floats and are preserved exactly.
+
+Determinism: the render seed is a hash of the job bytes (a patch's own
+`seed(n)` wins, but then every job renders the same take). Keep patches
+headless — a `knob`/`slider` holds its default value offline.
+
+The job schema and the host-side half of the contract live in orpheus's
+`docs/AUX.md`.
