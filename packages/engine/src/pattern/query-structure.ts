@@ -39,8 +39,15 @@ export function queryFastcat(children: readonly Pat[], span: Span, ctx: QueryCtx
 	return querySlots(slots, span, ctx, "fastcat");
 }
 
+/** One slot list per timecat, so querySlots keeps its edges from cycle to cycle. */
+const timecatSlots = new WeakMap<readonly WChild[], readonly Slot[]>();
+
 export function queryTimecat(children: readonly WChild[], span: Span, ctx: QueryCtx): Ev[] {
-	const slots: Slot[] = children.map((wc, i) => ({ pat: wc.pat, weight: wc.weight, pathIndex: i }));
+	let slots = timecatSlots.get(children);
+	if (slots === undefined) {
+		slots = children.map((wc, i) => ({ pat: wc.pat, weight: wc.weight, pathIndex: i }));
+		timecatSlots.set(children, slots);
+	}
 	return querySlots(slots, span, ctx, "timecat");
 }
 

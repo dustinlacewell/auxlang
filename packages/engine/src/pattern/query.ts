@@ -258,27 +258,65 @@ export interface Slot {
 }
 
 export function querySlots(slots: readonly Slot[], span: Span, ctx: QueryCtx, op: PatOp): Ev[] {
-	const total = slots.reduce((acc, s) => radd(acc, s.weight), R0);
+	const edges = slotEdges(slots);
 	const cycleStart = r(rfloor(span.begin));
 	const out: Ev[] = [];
-	let cursor = R0;
-	for (const slot of slots) {
-		const next = radd(cursor, slot.weight);
-		const slotBegin = radd(cycleStart, rdiv(cursor, total));
-		const slotEnd = radd(cycleStart, rdiv(next, total));
+	for (let i = firstSlotEndingAfter(edges, rsub(span.begin, cycleStart)); i < slots.length; i++) {
+		const slot = slots[i] as Slot;
+		const slotBegin = radd(cycleStart, edges.at[i] as R);
+		if (!rlt(slotBegin, span.end)) break;
+		const slotEnd = radd(cycleStart, edges.at[i + 1] as R);
 		const begin = rmax(span.begin, slotBegin);
 		const end = rmin(span.end, slotEnd);
 		if (rlt(begin, end)) {
-			const scale = rdiv(total, slot.weight);
+			const scale = rdiv(edges.total, slot.weight);
 			const toLocal: TimeMap = (t) => radd(cycleStart, rmul(rsub(t, slotBegin), scale));
 			const toGlobal: TimeMap = (t) => radd(slotBegin, rdiv(rsub(t, cycleStart), scale));
 			out.push(
 				...warp(slot.pat, { begin, end }, descend(ctx, op, slot.pathIndex), toLocal, toGlobal),
 			);
 		}
-		cursor = next;
 	}
 	return out;
+}
+
+/** The slots' boundaries as fractions of a cycle: slot i spans at[i] to at[i + 1]. */
+interface SlotEdges {
+	readonly total: R;
+	readonly at: readonly R[];
+}
+
+/**
+ * Kept per slot list: a long timecat (a whole piece's notes) is queried every
+ * cycle, and summing all its weights each time made that quadratic.
+ */
+const edgesOf = new WeakMap<readonly Slot[], SlotEdges>();
+
+function slotEdges(slots: readonly Slot[]): SlotEdges {
+	const known = edgesOf.get(slots);
+	if (known !== undefined) return known;
+	const total = slots.reduce((acc, s) => radd(acc, s.weight), R0);
+	let cursor = R0;
+	const at = [R0];
+	for (const slot of slots) {
+		cursor = radd(cursor, slot.weight);
+		at.push(rdiv(cursor, total));
+	}
+	const edges = { total, at };
+	edgesOf.set(slots, edges);
+	return edges;
+}
+
+/** Binary search: the first slot whose end is after `t` (a fraction of a cycle). */
+function firstSlotEndingAfter({ at }: SlotEdges, t: R): number {
+	let lo = 0;
+	let hi = at.length - 1;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (rlt(t, at[mid + 1] as R)) hi = mid;
+		else lo = mid + 1;
+	}
+	return lo;
 }
 
 // ---------------------------------------------------------------------------
