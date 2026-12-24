@@ -57,6 +57,9 @@ with the knobs a patch declares and the percussion keys it responds to.
 const cutoff = param("cutoff", 90, 40, 120)
 ```
 
+`rings(seconds)` says how long a patch may go on sounding by itself, for an echo
+with a lot of feedback. Sections then start that much earlier.
+
 A drum stem patch (job pitches are GM percussion keys):
 
 ```js

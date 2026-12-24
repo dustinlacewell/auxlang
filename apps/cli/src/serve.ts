@@ -111,8 +111,8 @@ export function runSectionWorker(): boolean {
 	const rendererFor = (jobPath: string): SectionRenderer => {
 		let renderer = ready.get(jobPath);
 		if (renderer === undefined) {
-			const { job, program } = loadJob(jobPath, workerData.patchDir);
-			renderer = new SectionRenderer(program, job.sample_rate);
+			const { job, program, ringing } = loadJob(jobPath, workerData.patchDir);
+			renderer = new SectionRenderer(program, job.sample_rate, ringing);
 		}
 		ready.delete(jobPath); // re-inserted last: the map's order is least recent first
 		ready.set(jobPath, renderer);

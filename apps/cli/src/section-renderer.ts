@@ -22,7 +22,7 @@ export interface Section {
 	/** First sample of the section. */
 	readonly start: number;
 	readonly frames: number;
-	/** Samples rendered and thrown away before `start`. */
+	/** Samples rendered and thrown away before `start`, at least (see `ringing`). */
 	readonly preroll: number;
 }
 
@@ -36,6 +36,8 @@ export class SectionRenderer {
 	constructor(
 		private readonly program: Program,
 		private readonly sampleRate: number,
+		/** Seconds the patch may ring on: no section starts with less of a preroll. */
+		private readonly ringing = 0,
 	) {
 		const registry = getRegistry();
 		// prepared as a re-eval of itself, so that a state can be loaded into it
@@ -48,7 +50,7 @@ export class SectionRenderer {
 
 	/** The section as interleaved stereo. */
 	render({ start, frames, preroll }: Section): Float32Array {
-		const from = this.seekable ? Math.max(0, start - preroll) : 0;
+		const from = this.seekable ? Math.max(0, start - Math.max(preroll, Math.ceil(this.ringing * this.sampleRate))) : 0;
 		const engine = new WasmEngine(this.module, this.prepared);
 		if (from > 0) engine.load(this.stateAt(from));
 

@@ -13,6 +13,8 @@ import { PatchParams } from "./patch-params";
 export interface JobProgram {
 	readonly job: OrpheusJob;
 	readonly program: Program;
+	/** Seconds the patch says it may ring on. */
+	readonly ringing: number;
 }
 
 export function loadJob(jobPath: string, patchDir: string | undefined): JobProgram {
@@ -20,11 +22,12 @@ export function loadJob(jobPath: string, patchDir: string | undefined): JobProgr
 	const source = readPatch(job.patch, patchDir);
 	// Without the knobs: turning one must not re-roll the patch's noise.
 	const seed = jobSeed(JSON.stringify({ ...job, params: undefined }));
-	const { program, seedPinned } = evaluateJob(source, job, seed, new PatchParams(job.params));
+	const params = new PatchParams(job.params);
+	const { program, seedPinned } = evaluateJob(source, job, seed, params);
 	if (seedPinned) {
 		console.error("aux-render: note: patch pins its own seed; the job seed is ignored");
 	}
-	return { job, program };
+	return { job, program, ringing: params.ringing };
 }
 
 export function readPatch(patch: string, patchDir: string | undefined): string {
@@ -51,6 +54,7 @@ export function evaluateJob(
 		extraScope: {
 			job: Object.freeze(structuredClone(job)),
 			param: params.param,
+			rings: params.rings,
 			notes: notesToPattern(job.notes, totalBeats),
 			notesWhere: (pred: (n: JobNote) => boolean) => {
 				const picked = job.notes.filter(pred);

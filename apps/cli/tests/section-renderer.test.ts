@@ -59,3 +59,22 @@ s.trig.kick().gain(0.5).out()
 		expect(Buffer.from(got.buffer).equals(Buffer.from(want.buffer))).toBe(true);
 	});
 });
+
+describe("a patch that rings", () => {
+	it("keeps an echo from before the preroll", () => {
+		const source = `
+tempo(60)
+seq("<c3 ~ ~ ~ ~ ~ ~ ~>").trig.kick().delay(0.5, 0.8, 0.5).gain(0.5).out()
+`;
+		const section = { start: 6 * SR, frames: SR, preroll: SR };
+		const want = fullRender(source, 7).subarray(6 * SR);
+		const peak = Math.max(...want.map(Math.abs));
+		expect(peak).toBeGreaterThan(0.005);
+		const off = (ringing: number) => {
+			const got = left(new SectionRenderer(program(source), SR, ringing).render(section));
+			return Math.max(...got.map((x, i) => Math.abs(x - (want[i] as number)))) / peak;
+		};
+		expect(off(0)).toBeGreaterThan(0.5);
+		expect(off(7)).toBeLessThan(0.001);
+	});
+});
