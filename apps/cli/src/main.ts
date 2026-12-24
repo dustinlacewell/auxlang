@@ -3,7 +3,7 @@
  *
  * Generic mode:   aux-render <patch.js> [--seconds N] [--rate HZ] [--seed N] [-o out.wav]
  * Orpheus mode:   aux-render <job.json> <out.wav> [--patch-dir DIR]
- * Server mode:    aux-render --serve [--patch-dir DIR]   (serve.ts)
+ * Server mode:    aux-render --serve [--patch-dir DIR] [--threads N]   (serve.ts)
  *
  * Orpheus mode implements the "orpheus-aux-stem" contract: the job carries
  * bpm, duration and a note list; the named patch (from --patch-dir or
@@ -66,7 +66,7 @@ function usage(): void {
 			"",
 			"  aux-render <patch.js> [--seconds N] [--rate HZ] [--seed N] [-o out.wav]",
 			"  aux-render <job.json> <out.wav> [--patch-dir DIR]   (orpheus-aux-stem jobs)",
-			"  aux-render --serve [--patch-dir DIR]   (sections of jobs, requested on stdin)",
+			"  aux-render --serve [--patch-dir DIR] [--threads N]   (sections of jobs, requested on stdin)",
 			"  aux-render --version                   (a hash of this build)",
 			"",
 			"Orpheus mode reads the patch named by the job from --patch-dir or",
@@ -128,7 +128,8 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (flags.has("serve")) {
-		serve(patchDir(flags), buildId());
+		const threads = Number(flags.get("threads")) || undefined;
+		serve(patchDir(flags), buildId(), threads);
 		return;
 	}
 	if (positional.length === 0) {

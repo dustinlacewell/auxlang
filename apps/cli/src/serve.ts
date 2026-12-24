@@ -16,6 +16,8 @@
 import { writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { createInterface } from "node:readline";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
 import { loadJob } from "./job-program";
@@ -35,7 +37,7 @@ interface Reply {
 }
 
 /** `build` identifies this renderer (--version), for the host's cache keys. */
-export function serve(patchDir: string | undefined, build: string): void {
+export function serve(patchDir: string | undefined, build: string, threads?: number): void {
 	const waiting: Request[] = [];
 	const idle: Worker[] = [];
 	const send = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -44,7 +46,7 @@ export function serve(patchDir: string | undefined, build: string): void {
 			(idle.pop() as Worker).postMessage(waiting.shift());
 		}
 	};
-	const workers = Array.from({ length: availableParallelism() }, () => {
+	const workers = Array.from({ length: threads ?? availableParallelism() }, () => {
 		const worker = new Worker(new URL(import.meta.url), {
 			workerData: { kind: "aux-section", patchDir },
 		});
@@ -72,6 +74,19 @@ export function serve(patchDir: string | undefined, build: string): void {
 	send({ protocol: PROTOCOL, build });
 }
 
+/**
+ * Collect garbage after this many sections. A finished section leaves a
+ * WebAssembly memory of several MB, which V8 hardly counts as pressure: left
+ * alone, the pool grows to many GB.
+ */
+const COLLECT_EVERY = 8;
+
+/** V8's own collector, which is otherwise only exposed by a command line flag. */
+function exposedGc(): () => void {
+	setFlagsFromString("--expose-gc");
+	return runInNewContext("gc") as () => void;
+}
+
 /** Programs kept ready per thread: a few stems of the song being worked on. */
 const KEEP = 4;
 
@@ -79,6 +94,8 @@ const KEEP = 4;
 export function runSectionWorker(): boolean {
 	if (isMainThread || workerData?.kind !== "aux-section") return false;
 	const ready = new Map<string, SectionRenderer>();
+	const collect = exposedGc();
+	let served = 0;
 	const rendererFor = (jobPath: string): SectionRenderer => {
 		let renderer = ready.get(jobPath);
 		if (renderer === undefined) {
@@ -98,6 +115,7 @@ export function runSectionWorker(): boolean {
 		} catch (err) {
 			parentPort?.postMessage({ id, error: err instanceof Error ? err.message : String(err) });
 		}
+		if (++served % COLLECT_EVERY === 0) collect();
 	});
 	parentPort?.postMessage("up");
 	return true;
