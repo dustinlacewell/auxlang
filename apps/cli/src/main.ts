@@ -32,7 +32,7 @@ import { evaluatePatch } from "auxlang/eval-patch";
 
 import { notesToPattern } from "./notes-to-pattern";
 import { jobSeed, parseJob } from "./orpheus-job";
-import { renderOffline } from "./render-offline";
+import { renderOffline, runVoiceWorker } from "./render-offline";
 import { encodeWav24 } from "./wav";
 
 interface Args {
@@ -76,7 +76,11 @@ function fail(message: string): never {
 	exit(1);
 }
 
-function renderOrpheus(jobPath: string, outPath: string, flags: Map<string, string>): void {
+async function renderOrpheus(
+	jobPath: string,
+	outPath: string,
+	flags: Map<string, string>,
+): Promise<void> {
 	const text = readFileSync(jobPath, "utf8");
 	const job = parseJob(text);
 
@@ -108,7 +112,7 @@ function renderOrpheus(jobPath: string, outPath: string, flags: Map<string, stri
 	}
 
 	const seconds = job.duration_seconds + job.tail_seconds;
-	const { l, r } = renderOffline(program, seconds, job.sample_rate);
+	const { l, r } = await renderOffline(program, seconds, job.sample_rate);
 	writeFileSync(outPath, encodeWav24(l, r, job.sample_rate));
 	console.error(
 		`aux-render: ${basename(outPath)} <- patch '${job.patch}', ` +
@@ -116,7 +120,7 @@ function renderOrpheus(jobPath: string, outPath: string, flags: Map<string, stri
 	);
 }
 
-function renderGeneric(patchPath: string, flags: Map<string, string>): void {
+async function renderGeneric(patchPath: string, flags: Map<string, string>): Promise<void> {
 	const source = readFileSync(patchPath, "utf8");
 	const seconds = Number(flags.get("seconds") ?? 10);
 	const rate = Number(flags.get("rate") ?? 44100);
@@ -125,13 +129,13 @@ function renderGeneric(patchPath: string, flags: Map<string, string>): void {
 	if (!Number.isFinite(rate) || rate < 8000) fail("--rate must be a sample rate in Hz");
 
 	const { program } = evaluatePatch(source, { seed });
-	const { l, r } = renderOffline(program, seconds, rate);
+	const { l, r } = await renderOffline(program, seconds, rate);
 	const out = flags.get("out") ?? patchPath.replace(/\.[^.]+$/, "") + ".wav";
 	writeFileSync(out, encodeWav24(l, r, rate));
 	console.error(`aux-render: ${out} (${seconds}s @ ${rate}Hz, seed ${seed})`);
 }
 
-function main(): void {
+async function main(): Promise<void> {
 	const { positional, flags } = parseArgs(process.argv.slice(2));
 	if (positional.length === 0) {
 		usage();
@@ -140,13 +144,13 @@ function main(): void {
 	try {
 		if (positional[0].endsWith(".json")) {
 			if (positional.length !== 2) fail("orpheus mode: aux-render <job.json> <out.wav>");
-			renderOrpheus(resolve(positional[0]), resolve(positional[1]), flags);
+			await renderOrpheus(resolve(positional[0]), resolve(positional[1]), flags);
 		} else {
-			renderGeneric(resolve(positional[0]), flags);
+			await renderGeneric(resolve(positional[0]), flags);
 		}
 	} catch (err) {
 		fail(err instanceof Error ? (err.stack ?? err.message) : String(err));
 	}
 }
 
-main();
+if (!runVoiceWorker()) await main();

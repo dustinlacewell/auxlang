@@ -28,16 +28,20 @@ export function encodeWav24(l: Float32Array, r: Float32Array, sampleRate: number
 	view.setUint32(40, dataSize, true);
 
 	let at = 44;
-	const MAX = (1 << 23) - 1;
 	for (let i = 0; i < frames; i++) {
-		for (const ch of [l[i], r[i]]) {
-			const clamped = ch > 1 ? 1 : ch < -1 ? -1 : ch;
-			let v = Math.round(clamped * MAX);
-			if (v < 0) v += 1 << 24;
-			buf[at++] = v & 0xff;
-			buf[at++] = (v >> 8) & 0xff;
-			buf[at++] = (v >> 16) & 0xff;
-		}
+		at = putSample(buf, at, l[i] as number);
+		at = putSample(buf, at, r[i] as number);
 	}
 	return buf;
+}
+
+const MAX = (1 << 23) - 1;
+
+/** One little-endian 24-bit sample at `at`; returns the next position. */
+function putSample(buf: Uint8Array, at: number, x: number): number {
+	const v = Math.round((x > 1 ? 1 : x < -1 ? -1 : x) * MAX);
+	buf[at] = v & 0xff;
+	buf[at + 1] = (v >> 8) & 0xff;
+	buf[at + 2] = (v >> 16) & 0xff;
+	return at + 3;
 }
