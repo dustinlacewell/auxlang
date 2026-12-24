@@ -1,7 +1,7 @@
 # @auxlang/cli — headless rendering
 
-`aux-render` runs a patch offline (the interpreter engine, the reference)
-and writes a WAV. Identical inputs give byte-identical output.
+`aux-render` runs a patch offline (the WASM engine, bit-identical to the
+reference interpreter) and writes a WAV. Identical inputs give byte-identical output.
 
 ```
 pnpm --filter @auxlang/cli build

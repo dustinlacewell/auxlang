@@ -20,7 +20,7 @@
  *     .mul(s.gate.adsr(0.004, 0.08, 0.6, 0.2)).mul(s.vel)
  *     .gain(0.5).out()
  *
- * Rendering runs the interpreter engine (the reference) offline; identical
+ * Rendering runs the WASM engine (bit-identical to the interpreter) offline; identical
  * inputs give byte-identical WAVs.
  */
 
@@ -29,10 +29,10 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { exit } from "node:process";
 
 import { evaluatePatch } from "auxlang/eval-patch";
-import { render } from "auxlang/runtime/render";
 
 import { notesToPattern } from "./notes-to-pattern";
 import { jobSeed, parseJob } from "./orpheus-job";
+import { renderOffline } from "./render-offline";
 import { encodeWav24 } from "./wav";
 
 interface Args {
@@ -108,7 +108,7 @@ function renderOrpheus(jobPath: string, outPath: string, flags: Map<string, stri
 	}
 
 	const seconds = job.duration_seconds + job.tail_seconds;
-	const { l, r } = render(program, seconds, job.sample_rate);
+	const { l, r } = renderOffline(program, seconds, job.sample_rate);
 	writeFileSync(outPath, encodeWav24(l, r, job.sample_rate));
 	console.error(
 		`aux-render: ${basename(outPath)} <- patch '${job.patch}', ` +
@@ -125,7 +125,7 @@ function renderGeneric(patchPath: string, flags: Map<string, string>): void {
 	if (!Number.isFinite(rate) || rate < 8000) fail("--rate must be a sample rate in Hz");
 
 	const { program } = evaluatePatch(source, { seed });
-	const { l, r } = render(program, seconds, rate);
+	const { l, r } = renderOffline(program, seconds, rate);
 	const out = flags.get("out") ?? patchPath.replace(/\.[^.]+$/, "") + ".wav";
 	writeFileSync(out, encodeWav24(l, r, rate));
 	console.error(`aux-render: ${out} (${seconds}s @ ${rate}Hz, seed ${seed})`);
