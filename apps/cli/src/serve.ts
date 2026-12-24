@@ -2,14 +2,18 @@
  * `aux-render --serve`: a long-lived renderer for a host that wants many
  * sections of many jobs, in an order it decides as it goes.
  *
- * One JSON object per line. On start, stdout gets {"protocol": 2, "build": "..."}.
+ * One JSON object per line. On start, stdout gets {"protocol": 3, "build": "..."}.
  * Then for each request on stdin
  *
  *   {"id": 7, "job": "/abs/job.json", "start": 441000, "frames": 220500,
  *    "preroll": 220500, "out": "/abs/section.f32"}
  *
  * the section is written to `out` as raw interleaved little-endian f32
- * stereo, and stdout gets {"id": 7} or {"id": 7, "error": "..."}. Requests
+ * stereo, and stdout gets {"id": 7} or {"id": 7, "error": "..."}. For
+ *
+ *   {"id": 8, "describe": "patch-name"}
+ *
+ * it gets {"id": 8, "params": [...], "keys": [...]} (describe-patch.ts). Requests
  * run on a pool of threads and finish in any order. EOF on stdin ends it.
  */
 
@@ -20,18 +24,26 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
-import { loadJob } from "./job-program";
+import { describePatch, type PatchDescription } from "./describe-patch";
+import { loadJob, readPatch } from "./job-program";
 import { type Section, SectionRenderer } from "./section-renderer";
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
-interface Request extends Section {
+interface SectionRequest extends Section {
 	readonly id: number;
 	readonly job: string;
 	readonly out: string;
 }
 
-interface Reply {
+interface DescribeRequest {
+	readonly id: number;
+	readonly describe: string;
+}
+
+type Request = SectionRequest | DescribeRequest;
+
+interface Reply extends Partial<PatchDescription> {
 	readonly id: number;
 	readonly error?: string;
 }
@@ -110,6 +122,11 @@ export function runSectionWorker(): boolean {
 	parentPort?.on("message", (request: Request) => {
 		const { id } = request;
 		try {
+			if ("describe" in request) {
+				const source = readPatch(request.describe, workerData.patchDir);
+				parentPort?.postMessage({ id, ...describePatch(source, request.describe) });
+				return;
+			}
 			writeFileSync(request.out, rendererFor(request.job).render(request));
 			parentPort?.postMessage({ id });
 		} catch (err) {

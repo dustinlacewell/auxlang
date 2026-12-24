@@ -24,6 +24,8 @@ export interface OrpheusJob {
 	readonly patch: string;
 	readonly is_drums: boolean;
 	readonly notes: readonly JobNote[];
+	/** Values for the patch's knobs, by name (patch-params.ts). */
+	readonly params?: Readonly<Record<string, number>>;
 }
 
 export function parseJob(text: string): OrpheusJob {
@@ -52,6 +54,9 @@ export function parseJob(text: string): OrpheusJob {
 		requireFiniteNumber(n?.pitch, `notes[${i}].pitch`, 0, 127);
 		requireFiniteNumber(n?.vel, `notes[${i}].vel`, 0, 1);
 	});
+	for (const [name, value] of Object.entries(job.params ?? {})) {
+		requireFiniteNumber(value, `params.${name}`, -1e9, 1e9);
+	}
 	return job as OrpheusJob;
 }
 

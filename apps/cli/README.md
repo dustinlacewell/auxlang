@@ -28,7 +28,7 @@ anything before it.
 drive auxlang as a synthesis backend: the host composes note events and
 hands over a **stem job** (`format: "orpheus-aux-stem"`), this CLI
 renders it through a named patch. The patch is plain auxlang with three
-extra bindings in scope:
+extra bindings in scope (and `param`, below):
 
 | binding | what it is |
 |---|---|
@@ -47,6 +47,14 @@ s.saw()
   .mul(s.vel)
   .gain(0.5)
   .out()
+```
+
+A patch can offer knobs to the host: `param(name, default, min, max)` is the
+job's `params[name]`, or the default. `--serve` answers `{"describe": "<patch>"}`
+with the knobs a patch declares and the percussion keys it responds to.
+
+```js
+const cutoff = param("cutoff", 90, 40, 120)
 ```
 
 A drum stem patch (job pitches are GM percussion keys):

@@ -3,11 +3,12 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 
-import { evaluatePatch } from "auxlang/eval-patch";
+import { type EvaluatedPatch, evaluatePatch } from "auxlang/eval-patch";
 import type { Program } from "auxlang/types";
 
 import { notesToPattern } from "./notes-to-pattern";
 import { type JobNote, jobSeed, type OrpheusJob, parseJob } from "./orpheus-job";
+import { PatchParams } from "./patch-params";
 
 export interface JobProgram {
 	readonly job: OrpheusJob;
@@ -15,29 +16,47 @@ export interface JobProgram {
 }
 
 export function loadJob(jobPath: string, patchDir: string | undefined): JobProgram {
-	const text = readFileSync(jobPath, "utf8");
-	const job = parseJob(text);
-	if (!patchDir) throw new Error("orpheus mode needs --patch-dir or $ORPHEUS_AUX_PATCH_DIR");
-	const patchPath = isAbsolute(job.patch) ? job.patch : join(patchDir, `${job.patch}.js`);
-	let source: string;
-	try {
-		source = readFileSync(patchPath, "utf8");
-	} catch {
-		throw new Error(`patch '${job.patch}' not found at ${patchPath}`);
-	}
-
-	const totalBeats = (job.duration_seconds * job.bpm) / 60;
-	const { program, seedPinned } = evaluatePatch(source, {
-		seed: jobSeed(text),
-		extraScope: {
-			job: Object.freeze(structuredClone(job)),
-			notes: notesToPattern(job.notes, totalBeats),
-			notesWhere: (pred: (n: JobNote) => boolean) =>
-				notesToPattern(job.notes.filter(pred), totalBeats),
-		},
-	});
+	const job = parseJob(readFileSync(jobPath, "utf8"));
+	const source = readPatch(job.patch, patchDir);
+	// Without the knobs: turning one must not re-roll the patch's noise.
+	const seed = jobSeed(JSON.stringify({ ...job, params: undefined }));
+	const { program, seedPinned } = evaluateJob(source, job, seed, new PatchParams(job.params));
 	if (seedPinned) {
 		console.error("aux-render: note: patch pins its own seed; the job seed is ignored");
 	}
 	return { job, program };
+}
+
+export function readPatch(patch: string, patchDir: string | undefined): string {
+	if (!patchDir) throw new Error("orpheus mode needs --patch-dir or $ORPHEUS_AUX_PATCH_DIR");
+	const path = isAbsolute(patch) ? patch : join(patchDir, `${patch}.js`);
+	try {
+		return readFileSync(path, "utf8");
+	} catch {
+		throw new Error(`patch '${patch}' not found at ${path}`);
+	}
+}
+
+/** `onPick` sees the notes each `notesWhere` in the patch selects. */
+export function evaluateJob(
+	source: string,
+	job: OrpheusJob,
+	seed: number,
+	params: PatchParams,
+	onPick: (notes: readonly JobNote[]) => void = () => {},
+): EvaluatedPatch {
+	const totalBeats = (job.duration_seconds * job.bpm) / 60;
+	return evaluatePatch(source, {
+		seed,
+		extraScope: {
+			job: Object.freeze(structuredClone(job)),
+			param: params.param,
+			notes: notesToPattern(job.notes, totalBeats),
+			notesWhere: (pred: (n: JobNote) => boolean) => {
+				const picked = job.notes.filter(pred);
+				onPick(picked);
+				return notesToPattern(picked, totalBeats);
+			},
+		},
+	});
 }
