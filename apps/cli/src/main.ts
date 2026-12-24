@@ -31,9 +31,11 @@ import { basename, resolve } from "node:path";
 import { exit } from "node:process";
 
 import { evaluatePatch } from "auxlang/eval-patch";
+import type { Program } from "auxlang/types";
 
-import { loadJob } from "./job-program";
+import { type JobProgram, loadJob } from "./job-program";
 import { renderOffline, runVoiceWorker } from "./render-offline";
+import { SectionRenderer } from "./section-renderer";
 import { runSectionWorker, serve } from "./serve";
 import { encodeWav24 } from "./wav";
 
@@ -92,14 +94,24 @@ async function renderOrpheus(
 	outPath: string,
 	flags: Map<string, string>,
 ): Promise<void> {
-	const { job, program } = loadJob(jobPath, patchDir(flags));
+	const { job, program, slots } = loadJob(jobPath, patchDir(flags));
 	const seconds = job.duration_seconds + job.tail_seconds;
-	const { l, r } = await renderOffline(program, seconds, job.sample_rate);
+	const { l, r } =
+		slots.length > 0
+			? renderMoving(program, seconds, job.sample_rate, slots)
+			: await renderOffline(program, seconds, job.sample_rate);
 	writeFileSync(outPath, encodeWav24(l, r, job.sample_rate));
 	console.error(
 		`aux-render: ${basename(outPath)} <- patch '${job.patch}', ` +
 			`${job.notes.length} notes, ${seconds.toFixed(2)}s @ ${job.sample_rate}Hz`,
 	);
+}
+
+/** With moving knobs, which only the section renderer writes. */
+function renderMoving(program: Program, seconds: number, rate: number, slots: JobProgram["slots"]) {
+	const frames = Math.round(seconds * rate);
+	const both = new SectionRenderer(program, rate, 0, slots).render({ start: 0, frames, preroll: 0 });
+	return { l: both.filter((_, i) => i % 2 === 0), r: both.filter((_, i) => i % 2 === 1) };
 }
 
 function patchDir(flags: Map<string, string>): string | undefined {

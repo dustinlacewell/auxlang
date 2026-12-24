@@ -17,6 +17,8 @@ import { WasmEngine } from "auxlang/wasm/host/wasm-engine";
 
 /** The worklet's quantum, which the engine's own renders use. */
 const BLOCK = 128;
+/** Samples between moves of a moving knob: it takes steps this long. */
+const STEP = 32;
 
 export interface Section {
 	/** First sample of the section. */
@@ -38,6 +40,8 @@ export class SectionRenderer {
 		private readonly sampleRate: number,
 		/** Seconds the patch may ring on: no section starts with less of a preroll. */
 		private readonly ringing = 0,
+		/** What to write in the live slots, by sample (moving-params.ts). */
+		private readonly slots: readonly ((sample: number) => number)[] = [],
 	) {
 		const registry = getRegistry();
 		// prepared as a re-eval of itself, so that a state can be loaded into it
@@ -56,15 +60,18 @@ export class SectionRenderer {
 
 		const l = new Float32Array(BLOCK);
 		const r = new Float32Array(BLOCK);
-		for (let at = from; at < start; ) {
-			const n = Math.min(BLOCK, start - at);
+		// steps count from the song's start, so every section makes the same ones
+		const size = this.slots.length > 0 ? STEP : BLOCK;
+		const play = (at: number, end: number): number => {
+			const n = Math.min(this.slots.length > 0 ? size - (at % size) : size, end - at);
+			this.slots.forEach((value, i) => engine.writeSlot(i, value(at - (at % size))));
 			engine.renderBlock(l, r, 0, n);
-			at += n;
-		}
+			return n;
+		};
+		for (let at = from; at < start; ) at += play(at, start);
 		const out = new Float32Array(frames * 2);
 		for (let at = 0; at < frames; ) {
-			const n = Math.min(BLOCK, frames - at);
-			engine.renderBlock(l, r, 0, n);
+			const n = play(start + at, start + frames);
 			for (let i = 0; i < n; i++) {
 				out[2 * (at + i)] = l[i] as number;
 				out[2 * (at + i) + 1] = r[i] as number;

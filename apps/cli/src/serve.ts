@@ -2,7 +2,7 @@
  * `aux-render --serve`: a long-lived renderer for a host that wants many
  * sections of many jobs, in an order it decides as it goes.
  *
- * One JSON object per line. On start, stdout gets {"protocol": 3, "build": "..."}.
+ * One JSON object per line. On start, stdout gets {"protocol": 4, "build": "..."}.
  * Then for each request on stdin
  *
  *   {"id": 7, "job": "/abs/job.json", "start": 441000, "frames": 220500,
@@ -28,7 +28,7 @@ import { describePatch, type PatchDescription } from "./describe-patch";
 import { loadJob, readPatch } from "./job-program";
 import { type Section, SectionRenderer } from "./section-renderer";
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 
 interface SectionRequest extends Section {
 	readonly id: number;
@@ -111,8 +111,8 @@ export function runSectionWorker(): boolean {
 	const rendererFor = (jobPath: string): SectionRenderer => {
 		let renderer = ready.get(jobPath);
 		if (renderer === undefined) {
-			const { job, program, ringing } = loadJob(jobPath, workerData.patchDir);
-			renderer = new SectionRenderer(program, job.sample_rate, ringing);
+			const { job, program, ringing, slots } = loadJob(jobPath, workerData.patchDir);
+			renderer = new SectionRenderer(program, job.sample_rate, ringing, slots);
 		}
 		ready.delete(jobPath); // re-inserted last: the map's order is least recent first
 		ready.set(jobPath, renderer);

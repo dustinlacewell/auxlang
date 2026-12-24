@@ -14,8 +14,8 @@ describe("patch knobs", () => {
 	it("describes a kit's knobs and the keys it plays", () => {
 		expect(describePatch(KIT, "kit")).toEqual({
 			params: [
-				{ name: "pitch", default: 44, min: 20, max: 120, label: "pitch" },
-				{ name: "decay", default: 0.6, min: 0.05, max: 2, label: "length" },
+				{ name: "pitch", default: 44, min: 20, max: 120, label: "pitch", moves: true },
+				{ name: "decay", default: 0.6, min: 0.05, max: 2, label: "length", moves: true },
 			],
 			keys: [36, 42, 44],
 		});

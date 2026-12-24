@@ -53,6 +53,12 @@ A patch can offer knobs to the host: `param(name, default, min, max)` is the
 job's `params[name]`, or the default. `--serve` answers `{"describe": "<patch>"}`
 with the knobs a patch declares and the percussion keys it responds to.
 
+A knob can also move while the stem plays: the job's `curves[name]` is then a list
+of `[sample, value]` points with straight lines between them. The patch needs no
+change and may do any arithmetic with the number (`src/moving-params.ts`). Only a
+knob that changes how the patch is built, such as a number of voices, cannot; the
+description says so with `"moves": false`.
+
 ```js
 const cutoff = param("cutoff", 90, 40, 120)
 ```

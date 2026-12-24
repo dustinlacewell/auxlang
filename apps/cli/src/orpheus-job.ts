@@ -26,6 +26,8 @@ export interface OrpheusJob {
 	readonly notes: readonly JobNote[];
 	/** Values for the patch's knobs, by name (patch-params.ts). */
 	readonly params?: Readonly<Record<string, number>>;
+	/** Knobs that move: points [sample, value], in order, straight between them. */
+	readonly curves?: Readonly<Record<string, readonly (readonly [number, number])[]>>;
 }
 
 export function parseJob(text: string): OrpheusJob {
@@ -56,6 +58,13 @@ export function parseJob(text: string): OrpheusJob {
 	});
 	for (const [name, value] of Object.entries(job.params ?? {})) {
 		requireFiniteNumber(value, `params.${name}`, -1e9, 1e9);
+	}
+	for (const [name, points] of Object.entries(job.curves ?? {})) {
+		if (!Array.isArray(points) || points.length === 0) throw new Error(`job.curves.${name} must be a list of points`);
+		points.forEach(([at, value], i) => {
+			requireFiniteNumber(at, `curves.${name}[${i}][0]`, i === 0 ? 0 : (points[i - 1] as [number, number])[0] + 1e-9, 1e12);
+			requireFiniteNumber(value, `curves.${name}[${i}][1]`, -1e9, 1e9);
+		});
 	}
 	return job as OrpheusJob;
 }

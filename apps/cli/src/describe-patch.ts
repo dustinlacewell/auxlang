@@ -5,11 +5,17 @@
  */
 
 import { type PatchParam, PatchParams } from "./patch-params";
+import { sameShape } from "./moving-params";
 import { evaluateJob } from "./job-program";
 import type { OrpheusJob } from "./orpheus-job";
 
+export interface DescribedParam extends PatchParam {
+	/** False for a knob that changes how the patch is built: it has no curve to follow (moving-params.ts). */
+	readonly moves: boolean;
+}
+
 export interface PatchDescription {
-	readonly params: readonly PatchParam[];
+	readonly params: readonly DescribedParam[];
 	/** Pitches some `notesWhere` picks; null when the patch plays all its notes alike. */
 	readonly keys: readonly number[] | null;
 }
@@ -41,8 +47,12 @@ export function describePatch(source: string, patch: string): PatchDescription {
 		picks = true;
 		for (const n of notes) picked.add(n.pitch);
 	});
+	const at = (name: string, value: number) => evaluateJob(source, job, 1, new PatchParams({ [name]: value })).program;
 	return {
-		params: [...params.declared.values()],
+		params: [...params.declared.values()].map((p) => ({
+			...p,
+			moves: sameShape(at(p.name, p.min), at(p.name, p.max)),
+		})),
 		keys: picks ? [...picked].sort((a, b) => a - b) : null,
 	};
 }
