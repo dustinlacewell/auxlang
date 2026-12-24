@@ -128,7 +128,7 @@ async function main(): Promise<void> {
 		return;
 	}
 	if (flags.has("serve")) {
-		serve(patchDir(flags));
+		serve(patchDir(flags), buildId());
 		return;
 	}
 	if (positional.length === 0) {

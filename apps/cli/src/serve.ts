@@ -2,8 +2,8 @@
  * `aux-render --serve`: a long-lived renderer for a host that wants many
  * sections of many jobs, in an order it decides as it goes.
  *
- * One JSON object per line. On start, stdout gets {"protocol": 2}. Then for
- * each request on stdin
+ * One JSON object per line. On start, stdout gets {"protocol": 2, "build": "..."}.
+ * Then for each request on stdin
  *
  *   {"id": 7, "job": "/abs/job.json", "start": 441000, "frames": 220500,
  *    "preroll": 220500, "out": "/abs/section.f32"}
@@ -34,7 +34,8 @@ interface Reply {
 	readonly error?: string;
 }
 
-export function serve(patchDir: string | undefined): void {
+/** `build` identifies this renderer (--version), for the host's cache keys. */
+export function serve(patchDir: string | undefined, build: string): void {
 	const waiting: Request[] = [];
 	const idle: Worker[] = [];
 	const send = (message: object) => process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -68,7 +69,7 @@ export function serve(patchDir: string | undefined): void {
 	input.on("close", () => {
 		for (const worker of workers) worker.terminate();
 	});
-	send({ protocol: PROTOCOL });
+	send({ protocol: PROTOCOL, build });
 }
 
 /** Programs kept ready per thread: a few stems of the song being worked on. */
