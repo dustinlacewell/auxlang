@@ -3,6 +3,7 @@
  *
  * Generic mode:   aux-render <patch.js> [--seconds N] [--rate HZ] [--seed N] [-o out.wav]
  * Orpheus mode:   aux-render <job.json> <out.wav> [--patch-dir DIR]
+ * Server mode:    aux-render --serve [--patch-dir DIR]   (serve.ts)
  *
  * Orpheus mode implements the "orpheus-aux-stem" contract: the job carries
  * bpm, duration and a note list; the named patch (from --patch-dir or
@@ -24,15 +25,16 @@
  * inputs give byte-identical WAVs.
  */
 
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { basename, isAbsolute, join, resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { exit } from "node:process";
 
 import { evaluatePatch } from "auxlang/eval-patch";
 
-import { notesToPattern } from "./notes-to-pattern";
-import { jobSeed, parseJob } from "./orpheus-job";
+import { loadJob } from "./job-program";
 import { renderOffline, runVoiceWorker } from "./render-offline";
+import { runSectionWorker, serve } from "./serve";
 import { encodeWav24 } from "./wav";
 
 interface Args {
@@ -49,7 +51,8 @@ function parseArgs(argv: string[]): Args {
 			usage();
 			exit(0);
 		}
-		if (a.startsWith("--")) flags.set(a.slice(2), argv[++i] ?? "");
+		if (a === "--serve" || a === "--version") flags.set(a.slice(2), "");
+		else if (a.startsWith("--")) flags.set(a.slice(2), argv[++i] ?? "");
 		else if (a === "-o") flags.set("out", argv[++i] ?? "");
 		else positional.push(a);
 	}
@@ -63,6 +66,8 @@ function usage(): void {
 			"",
 			"  aux-render <patch.js> [--seconds N] [--rate HZ] [--seed N] [-o out.wav]",
 			"  aux-render <job.json> <out.wav> [--patch-dir DIR]   (orpheus-aux-stem jobs)",
+			"  aux-render --serve [--patch-dir DIR]   (sections of jobs, requested on stdin)",
+			"  aux-render --version                   (a hash of this build)",
 			"",
 			"Orpheus mode reads the patch named by the job from --patch-dir or",
 			"$ORPHEUS_AUX_PATCH_DIR and binds `job`, `notes` and `notesWhere`",
@@ -76,41 +81,18 @@ function fail(message: string): never {
 	exit(1);
 }
 
+/** A hash of this bundle: a host keys its caches on it, so new code re-renders. */
+function buildId(): string {
+	const bundle = readFileSync(new URL(import.meta.url));
+	return createHash("sha256").update(bundle).digest("hex").slice(0, 16);
+}
+
 async function renderOrpheus(
 	jobPath: string,
 	outPath: string,
 	flags: Map<string, string>,
 ): Promise<void> {
-	const text = readFileSync(jobPath, "utf8");
-	const job = parseJob(text);
-
-	const dir = flags.get("patch-dir") ?? process.env.ORPHEUS_AUX_PATCH_DIR;
-	if (!dir) fail("orpheus mode needs --patch-dir or $ORPHEUS_AUX_PATCH_DIR");
-	const patchPath = isAbsolute(job.patch) ? job.patch : join(dir, `${job.patch}.js`);
-	let source: string;
-	try {
-		source = readFileSync(patchPath, "utf8");
-	} catch {
-		fail(`patch '${job.patch}' not found at ${patchPath}`);
-	}
-
-	const totalBeats = (job.duration_seconds * job.bpm) / 60;
-	const notes = notesToPattern(job.notes, totalBeats);
-	const notesWhere = (pred: (n: (typeof job.notes)[number]) => boolean) =>
-		notesToPattern(job.notes.filter(pred), totalBeats);
-
-	const { program, seedPinned } = evaluatePatch(source, {
-		seed: jobSeed(text),
-		extraScope: {
-			job: Object.freeze(structuredClone(job)),
-			notes,
-			notesWhere,
-		},
-	});
-	if (seedPinned) {
-		console.error(`aux-render: note: patch pins its own seed; the job seed is ignored`);
-	}
-
+	const { job, program } = loadJob(jobPath, patchDir(flags));
 	const seconds = job.duration_seconds + job.tail_seconds;
 	const { l, r } = await renderOffline(program, seconds, job.sample_rate);
 	writeFileSync(outPath, encodeWav24(l, r, job.sample_rate));
@@ -118,6 +100,10 @@ async function renderOrpheus(
 		`aux-render: ${basename(outPath)} <- patch '${job.patch}', ` +
 			`${job.notes.length} notes, ${seconds.toFixed(2)}s @ ${job.sample_rate}Hz`,
 	);
+}
+
+function patchDir(flags: Map<string, string>): string | undefined {
+	return flags.get("patch-dir") ?? process.env.ORPHEUS_AUX_PATCH_DIR;
 }
 
 async function renderGeneric(patchPath: string, flags: Map<string, string>): Promise<void> {
@@ -137,6 +123,14 @@ async function renderGeneric(patchPath: string, flags: Map<string, string>): Pro
 
 async function main(): Promise<void> {
 	const { positional, flags } = parseArgs(process.argv.slice(2));
+	if (flags.has("version")) {
+		console.log(buildId());
+		return;
+	}
+	if (flags.has("serve")) {
+		serve(patchDir(flags));
+		return;
+	}
 	if (positional.length === 0) {
 		usage();
 		exit(1);
@@ -153,4 +147,4 @@ async function main(): Promise<void> {
 	}
 }
 
-if (!runVoiceWorker()) await main();
+if (!runVoiceWorker() && !runSectionWorker()) await main();

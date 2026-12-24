@@ -13,6 +13,15 @@ aux-render mypatch.js --seconds 12 --seed 3 -o mypatch.wav
 aux-render job.json out.wav --patch-dir ./patches
 ```
 
+## Server mode
+
+`aux-render --serve` stays running and renders *sections* of stem jobs on
+request, on all cores and in any order, so a host can play a stem while the
+rest of it renders. One JSON object per line; the protocol is in
+`src/serve.ts`. A section starts from fresh voices a little early
+(`preroll`) with the clock set to its place in the song, so it does not need
+anything before it.
+
 ## Orpheus mode
 
 [orpheus](https://github.com/liquidzulu) *(or any host sequencer)* can

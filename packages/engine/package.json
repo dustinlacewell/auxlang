@@ -44,6 +44,7 @@
     "./runtime/interpreter-engine": "./src/runtime/interpreter-engine.ts",
     "./runtime/live/live-contract": "./src/runtime/live/live-contract.ts",
     "./runtime/live/monitor-region": "./src/runtime/live/monitor-region.ts",
+    "./runtime/reeval-identities": "./src/runtime/reeval-identities.ts",
     "./runtime/render": "./src/runtime/render.ts",
     "./runtime/state-keys": "./src/runtime/state-keys.ts",
     "./source/line-column": "./src/source/line-column.ts",
