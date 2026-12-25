@@ -1,0 +1,25 @@
+{
+  "name": "@auxlang/cli",
+  "license": "AGPL-3.0-or-later",
+  "version": "0.0.1",
+  "type": "module",
+  "private": true,
+  "description": "Headless renderer: patch file in, WAV out. Includes the orpheus stem-job mode.",
+  "bin": {
+    "aux-render": "./bin/aux-render.js"
+  },
+  "scripts": {
+    "build": "vite build -c vite.build.config.ts",
+    "test": "vitest run",
+    "lint": "biome check src/ tests/"
+  },
+  "dependencies": {
+    "auxlang": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^25.0.3",
+    "typescript": "^5.7.0",
+    "vite": "^7.3.1",
+    "vitest": "^3.2.7"
+  }
+}
